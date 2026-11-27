@@ -294,7 +294,7 @@ presentaciones deja de funcionar (falla en silencio y cae al archivo original).
 
 ### Archivos subidos
 
-`shared/uploads/{surveys,carbon,adherence,almera}`. **`surveys` es público sin auth**
+`shared/uploads/{surveys,carbon,adherence,almera,checklists,radicados}`. **`surveys` es público sin auth**
 (se sirve en `/uploads/surveys`) porque su contenido se muestra en el enlace público de
 la encuesta; los demás módulos solo permiten descarga autenticada. Tenlo presente al
 guardar algo sensible.
@@ -430,6 +430,14 @@ página y visor propio de PDF.
   solo si el health check falla, pero el 502 igual ocurre unos segundos.
 
 ---
+
+- **Todo módulo que guarde archivos necesita su `<MODULO>_UPLOAD_DIR` en `shared/.env`.** Sin ella
+  la ruta por defecto es relativa (`uploads/...`) y cae DENTRO del release: Radicados guardó así sus
+  adjuntos de agosto a noviembre y cada deploy dejaba los anteriores inaccesibles (116 de 175).
+  Se recuperaron copiándolos de las carpetas de releases viejas; el aviso `[radicados] AVISO` del log
+  era la pista. Verificación de informes y adjuntos en producción: `scripts/verify-reports.mjs`.
+- **El Chromium de los PDF puede morir solo** (memoria del VPS). `server/pdf.mjs` ya lo relanza; antes
+  quedaba cacheado muerto y TODOS los informes daban 500 hasta reiniciar PM2.
 
 ## 11. Trabajo pendiente
 
