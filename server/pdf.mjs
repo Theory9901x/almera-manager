@@ -2,9 +2,36 @@ import puppeteer from 'puppeteer'
 
 let browserPromise = null
 
+// El Chromium se reutiliza entre informes, pero puede morir por su cuenta (falta de memoria en el
+// VPS, un crash). Antes la promesa cacheada seguia apuntando al navegador muerto y TODOS los PDF
+// del sistema fallaban con ConnectionClosedError hasta reiniciar el proceso a mano. Ahora el
+// evento 'disconnected' descarta el cache y la siguiente peticion lanza uno nuevo.
 function getBrowser() {
-  if (!browserPromise) browserPromise = puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
+  if (!browserPromise) {
+    const launching = puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] })
+    browserPromise = launching
+    launching.then(
+      browser => browser.once('disconnected', () => { if (browserPromise === launching) browserPromise = null }),
+      () => { if (browserPromise === launching) browserPromise = null },
+    )
+  }
   return browserPromise
+}
+
+async function openPage() {
+  const browser = await getBrowser()
+  if (browser.connected === false) {
+    browserPromise = null
+    return (await getBrowser()).newPage()
+  }
+  try {
+    return await browser.newPage()
+  } catch {
+    // Murio entre la comprobacion y el uso: un reintento con un navegador nuevo, no mas.
+    browserPromise = null
+    browser.close().catch(() => undefined)
+    return (await getBrowser()).newPage()
+  }
 }
 
 /**
@@ -15,8 +42,7 @@ function getBrowser() {
  *   no cambiar el margen/comportamiento de los informes que ya no la llevan.
  */
 export async function renderPdf(html, options = {}) {
-  const browser = await getBrowser()
-  const page = await browser.newPage()
+  const page = await openPage()
   try {
     await page.setContent(html, { waitUntil: 'networkidle0' })
     const hasFooter = Boolean(options.footerLabel)
@@ -32,7 +58,7 @@ export async function renderPdf(html, options = {}) {
         : '<span></span>',
     })
   } finally {
-    await page.close()
+    await page.close().catch(() => undefined)
   }
 }
 
